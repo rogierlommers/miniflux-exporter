@@ -1,16 +1,15 @@
-FROM alpine
+FROM golang:1.26-alpine AS build
+ARG VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.AppVersion=${VERSION}" -o /out/miniflux-exporter .
+
+# distroless/static ships CA certificates and tzdata, and runs as uid 65532
+FROM gcr.io/distroless/static:nonroot
 LABEL description="Miniflux exporter"
 LABEL maintainer="Rogier Lommers <rogier@lommers.org>"
-
-# needed to do GETs through https
-RUN apk update
-RUN apk --no-cache add tzdata zip ca-certificates && update-ca-certificates
-
-# add binary and assets
-COPY --chown=1000:1000 ./bin/miniflux-exporter /app
-
-# make binary executable
-RUN chmod +x /app/miniflux-exporter
-
-# run binary
-CMD ["/app/miniflux-exporter"]
+COPY --from=build /out/miniflux-exporter /app/miniflux-exporter
+USER nonroot:nonroot
+ENTRYPOINT ["/app/miniflux-exporter"]
